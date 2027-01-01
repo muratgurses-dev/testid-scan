@@ -20,8 +20,8 @@ export interface Loop {
 export interface Branch {
   /** Identifies the if/else chain or switch within its template. */
   group: string;
-  /** Which arm of it the element is in. */
-  arm: number;
+  /** Which arm of it the element is in (for a condition such as `x === 'a'`, the value). */
+  arm: number | string;
 }
 
 /** True when `a` and `b` sit in different arms of the same if/else chain or switch. */

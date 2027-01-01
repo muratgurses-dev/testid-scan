@@ -16,6 +16,8 @@ export interface TemplateNode {
   attrs: Attrs;
   /** 1-based line of the start tag. */
   line: number;
+  /** Index of the start tag. */
+  start: number;
   /** Index after the start tag. */
   contentStart: number;
   /** Index of the closing tag (= contentStart for void and self-closing elements). */
@@ -36,6 +38,23 @@ export interface Template {
   /** The template with comments blanked out (same length and line breaks as the original). */
   src: string;
   nodes: TemplateNode[];
+  /** Arms of the Angular @if blocks, with their conditions. */
+  ifArms: IfArm[];
+  /** Angular @for blocks. */
+  forBlocks: ForBlock[];
+}
+
+export interface IfArm {
+  /** Index of the @if that starts the chain. */
+  at: number;
+  /** Index of `{`. */
+  open: number;
+  /** Index after `}`. */
+  end: number;
+  /** What is between the parentheses; absent for @else. */
+  condition?: string;
+  /** The conditions of the arms before it. */
+  earlier: string[];
 }
 
 const VOID_TAGS = new Set(['input', 'br', 'img', 'hr', 'meta', 'link', 'area', 'base', 'col', 'embed', 'param', 'source', 'track', 'wbr']);
@@ -75,7 +94,7 @@ export interface ParseOptions {
   controlFlowBlocks: boolean;
 }
 
-interface ForBlock { open: number; end: number; loop: Loop }
+export interface ForBlock { open: number; end: number; loop: Loop; header: string }
 
 /** Ranges covered by `@for (item of items; track item.id; let i = $index) { ... }` blocks. */
 function forBlocks(src: string): ForBlock[] {
@@ -92,7 +111,7 @@ function forBlocks(src: string): ForBlock[] {
     const item = new RegExp(`^\\s*(${IDENT})\\s+of\\b`).exec(header);
     if (item) { loop.itemVars.push(item[1]); loop.record = item[1]; }
     for (const alias of header.matchAll(new RegExp(`(${IDENT})\\s*=\\s*\\$index\\b`, 'g'))) loop.indexVars.push(alias[1]);
-    blocks.push({ open, end: j, loop });
+    blocks.push({ open, end: j, loop, header });
   }
   return blocks;
 }
@@ -104,7 +123,7 @@ function closeBrace(src: string, open: number): number {
   return j;
 }
 
-interface ArmBlock { open: number; end: number; branch: Branch }
+interface ArmBlock { open: number; end: number; branch: Branch; ifArm?: IfArm }
 
 /**
  * Ranges of the arms of `@if (...) { } @else if (...) { } @else { }` chains and of the `@case` / `@default`
@@ -115,17 +134,22 @@ function armBlocks(src: string): ArmBlock[] {
   const skipSpace = (k: number) => { while (k < src.length && /\s/.test(src[k])) k += 1; return k; };
   for (const m of src.matchAll(/@if\s*\(/g)) {
     const group = `if@${m.index}`;
-    let k = skipParens(src, (m.index ?? 0) + m[0].length);
+    const at = m.index ?? 0;
+    let k = skipParens(src, at + m[0].length);
+    let condition: string | undefined = src.slice(at + m[0].length, k - 1);
+    const earlier: string[] = [];
     for (let arm = 0; ; arm += 1) {
       const open = src.indexOf('{', k);
       if (open < 0) break;
       const end = closeBrace(src, open);
-      arms.push({ open, end, branch: { group, arm } });
+      arms.push({ open, end, branch: { group, arm }, ifArm: { at, open, end, condition, earlier: [...earlier] } });
+      if (condition !== undefined) earlier.push(condition);
       k = skipSpace(end);
       const next = /^@else\b\s*(if\s*\()?/.exec(src.slice(k, k + 40));
       if (!next) break;
       k += next[0].length;
-      if (next[1]) k = skipParens(src, k);
+      condition = undefined;
+      if (next[1]) { const from = k; k = skipParens(src, k); condition = src.slice(from, k - 1); }
     }
   }
   for (const m of src.matchAll(/@switch\s*\(/g)) {
@@ -249,7 +273,7 @@ export function parseTemplate(raw: string, options: ParseOptions): Template {
       ...(loop ? [{ at: lt, loop }] : []),
     ].sort((a, b) => a.at - b.at).map((entry) => entry.loop);
     nodes.push({
-      tag, rawTag, attrs, line: lineOf(lt), contentStart: end, contentEnd: end,
+      tag, rawTag, attrs, line: lineOf(lt), start: lt, contentStart: end, contentEnd: end,
       parent: stack.at(-1)?.index ?? -1, loops, branches: arms.filter((a) => lt > a.open && lt < a.end).map((a) => a.branch), reviewed: reviewedStarts.has(lt), reviewedFingerprint: reviewedStarts.get(lt),
     });
     if (!selfClosing && !VOID_TAGS.has(tag)) stack.push({ tag, index: nodes.length - 1, start: lt, loop });
@@ -258,7 +282,7 @@ export function parseTemplate(raw: string, options: ParseOptions): Template {
   // elements never closed run to the end of the template
   for (const open of stack) nodes[open.index].contentEnd = src.length;
 
-  return { src, nodes };
+  return { src, nodes, ifArms: arms.flatMap((a) => (a.ifArm ? [a.ifArm] : [])), forBlocks: blocks };
 }
 
 export function hasAttr(attrs: Attrs, ...names: string[]): boolean {

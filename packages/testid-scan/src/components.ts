@@ -2,6 +2,7 @@
  * Looks across files: a component that another template renders in a loop, or more than once, repeats
  * everything inside it. Each file on its own cannot show that, so it is worked out once all files are read.
  */
+import { exclusive } from './types.ts';
 import type { Candidate, Framework, NameResult } from './types.ts';
 
 /** One template: a .vue file, an Angular template, or the JSX of a React file. */
@@ -135,7 +136,9 @@ export function applyComponentUsage(units: Unit[]): void {
     perParent.set(where, [...(perParent.get(where) ?? []), usage]);
   }
   for (const group of perParent.values()) {
-    if (group.length > 1) mark(group[0].key, `<${group[0].c.tag}> is used ${group.length} times in ${group[0].unit.file}`);
+    // at least two that can be there together: not one under `@if (x)` and one under `@if (!x)`
+    const together = group.some((a, i) => group.slice(i + 1).some((b) => !exclusive(a.c.branches, b.c.branches)));
+    if (together) mark(group[0].key, `<${group[0].c.tag}> is used ${group.length} times in ${group[0].unit.file}`);
   }
 
   // a component in a loop, or inside a component that is itself repeated; repeat until nothing changes

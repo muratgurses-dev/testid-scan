@@ -286,8 +286,8 @@ scanner looks at how components use each other:
 
 Components are matched by name: the file name in Vue, the selector in Angular, the function name in React.
 A name defined in two files is left alone. Alternatives are not counted as two instances: `v-if` with its
-`v-else`, the two arms of a ternary, switch cases, routes. Two separate `v-if` or `*ngIf` usages are
-counted, even if their conditions happen to exclude each other. Switch the whole pass off with
+`v-else`, the two arms of a ternary, switch cases, routes, and in Angular two blocks whose conditions exclude
+each other (see below). Two separate `v-if` usages are counted, even if their conditions exclude each other. Switch the whole pass off with
 `"followComponents": false`.
 
 An ID built from `order.id` is accepted on the assumption that the value is unique. The scanner cannot
@@ -341,8 +341,18 @@ a reason that says so. The same applies to a fixed test ID used in both arms.
 | Vue | a `v-if` / `v-else-if` / `v-else` chain of sibling elements |
 | React | the two sides of `a ? <X/> : <Y/>`, `if` / `else`, and an `if` that returns early with what follows it |
 
-Not seen as alternatives: two separate `@if` or `v-if` blocks, `a && <X/>` next to `!a && <Y/>`, and
-conditions that exclude each other only by their meaning. Those are still reported as duplicates.
+In Angular, two separate `@if` or `*ngIf` blocks are alternatives too when their conditions clearly exclude each
+other:
+
+- the same value compared with different literals: `state === 'in'` and `state === 'out'`;
+- a condition and its opposite: `canEdit()` and `!canEdit()`, `mode === 'edit'` and `mode !== 'edit'`;
+- one of these as part of an `&&`: `ready && state === 'in'` and `state === 'out'`.
+
+The value has to be a plain name, property path or call without arguments (a signal). A condition with a pipe
+(`user$ | async`), `||`, a call with arguments, an enum member or another variable, or one on a `@let` or template
+reference variable, is not compared: those elements are still reported as duplicates. So are two separate `v-if`
+blocks in Vue, `a && <X/>` next to `!a && <Y/>` in React, and conditions that exclude each other only by their
+meaning (`count > 5` and `count < 3`).
 
 ### Marking a Manual review item as checked
 
