@@ -191,3 +191,15 @@ test('two separate conditions are two instances; a select with only a placeholde
   assert.equal(select.recommendedLocator, undefined);
   assert.equal(select.accessibilityFindings[0].rule, 'placeholder-only');
 });
+
+test('Angular: a component used once under each of two conditions that exclude each other is not rendered twice', () => {
+  const files = (second: string) => ({
+    'package.json': JSON.stringify({ dependencies: { '@angular/core': '^18.0.0' } }),
+    'src/page.component.ts': "@Component({ selector: 'app-page', templateUrl: './page.component.html' }) export class PageComponent {}",
+    'src/page.component.html': `@if (ok) { <app-tools></app-tools> }\n<p>text</p>\n@if (${second}) { <app-tools></app-tools> }\n`,
+    'src/tools.component.ts': "@Component({ selector: 'app-tools', templateUrl: './tools.component.html' }) export class ToolsComponent {}",
+    'src/tools.component.html': '<button (click)="x()">Export</button>\n',
+  });
+  assert.equal(one(project(files('!ok')), { label: 'Export' }).status, 'OK (name)');
+  assert.equal(one(project(files('other')), { label: 'Export' }).status, 'Manual review');
+});

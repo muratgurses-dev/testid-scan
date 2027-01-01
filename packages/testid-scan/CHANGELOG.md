@@ -3,6 +3,19 @@
 Versions before 1.0 were prototypes and were not published to npm. The JSON keeps `schemaVersion: 1`: fields are only
 ever added. CLI options are unchanged.
 
+## 1.2.0 — 2027-01-01
+
+### Fixed
+- **Angular: two separate blocks whose conditions exclude each other are no longer reported as duplicates.** A menu
+  with a "Home" link under `@if (state === 'in')` and another under `@if (state === 'out')` shows one of them at a
+  time, but both were reported as `Needs test ID`. They are now `OK (name)`, like the arms of one `@if` / `@else`, and
+  the same goes for `*ngIf`, for `x` next to `!x`, for a fixed test ID used in both blocks, and for a component used
+  once in each. Only conditions that are certain from the source count; the README lists which. In the Angular
+  RealWorld example app this takes To do from 16 to 8. Vue and React are unchanged, except that a component used in
+  arms that exclude each other is never counted as used twice. Tests in `test/conditions.test.ts`.
+
+  A project with a baseline does not need to change it: findings only disappear.
+
 ## 1.1.1 — 2026-10-27
 
 ### Changed

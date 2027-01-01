@@ -216,7 +216,7 @@ export function classify(candidates: Candidate[], file: string, cfg: Config, sha
     if (duplicate) return ['Needs test ID', `name "${name.label}" appears more than once`];
     const elsewhere = sharedOnPage?.get(d.c);
     if (elsewhere) return ['Manual review', `name "${name.label}" is also used in ${elsewhere}, which can be on the page at the same time: narrow the locator to a part of the page, or add a test ID`];
-    if (inOtherArm(nameGroups, nameKey(d), d)) return ['OK (name)', 'the same name is in another branch of an if/else or switch: only one of them is on the page at a time'];
+    if (inOtherArm(nameGroups, nameKey(d), d)) return ['OK (name)', 'the same name is in another branch of an if/else or switch, or under a condition that excludes this one: only one of them is on the page at a time'];
     return ['OK (name)'];
   };
 

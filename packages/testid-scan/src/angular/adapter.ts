@@ -1,5 +1,6 @@
 /** Angular: turns a template (an .html file or an inline template string) into candidates for the core. */
 import type { Config } from '../config.ts';
+import { conditionBranches } from './conditions.ts';
 import { attributeText, indexTemplate, placeholderOf, resolveName } from '../html/names.ts';
 import type { Dialect } from '../html/names.ts';
 import { escapeRegExp, findAncestor, hasAttr, IDENT, parseTemplate, passingContent } from '../html/template.ts';
@@ -106,7 +107,8 @@ function kindOf(node: TemplateNode, cfg: Config): { kind: string; hasRole: boole
 
 /**
  * The if/else and switch arms each element is in: `*ngIf="x; else other"` with `<ng-template #other>`,
- * `*ngSwitchCase` / `*ngSwitchDefault` under one `[ngSwitch]`, and the @if / @switch blocks found by the parser.
+ * `*ngSwitchCase` / `*ngSwitchDefault` under one `[ngSwitch]`, the @if / @switch blocks found by the parser, and
+ * separate blocks whose conditions exclude each other (see conditions.ts).
  */
 function branchesOf(tpl: Template): Branch[][] {
   const own: Branch[][] = tpl.nodes.map(() => []);
@@ -136,10 +138,11 @@ function branchesOf(tpl: Template): Branch[][] {
       own[i].push({ group: `ngswitch@${host}`, arm: i });
     }
   });
+  const conditions = conditionBranches(tpl);
   // an element is in every arm its ancestors are in
   const all: Branch[][] = [];
   tpl.nodes.forEach((n, i) => {
-    const mine = [...(n.parent >= 0 ? all[n.parent] : []), ...n.branches, ...own[i]];
+    const mine = [...(n.parent >= 0 ? all[n.parent] : []), ...n.branches, ...own[i], ...conditions[i]];
     all.push(mine.filter((x, k) => mine.findIndex((y) => y.group === x.group && y.arm === x.arm) === k));
   });
   return all;
